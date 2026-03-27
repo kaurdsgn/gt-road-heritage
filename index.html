@@ -444,27 +444,23 @@ html, body {
   }
   #nav.mob-open { left: 0 !important; }
 
-  /* Detail → bottom sheet (out of flex flow) */
+  /* Detail → bottom sheet (out of flex flow, JS controls transform) */
   #detail,
   #app.ready #detail {
     position: fixed !important;
     bottom: 0; left: 0; right: 0;
-    width: 100% !important; height: 56vh;
+    width: 100% !important;
+    height: 85vh;              /* max expanded height — JS snaps within this */
     border-left: none !important;
     border-top: 1px solid var(--border);
     border-radius: 18px 18px 0 0;
     z-index: 200;
     opacity: 1 !important;
     pointer-events: all !important;
-    /* Keep off-screen until mob-open is added */
-    transform: translateY(100%) !important;
-    /* Only animate the slide, not the initial reveal */
-    transition: transform 0.42s cubic-bezier(0.32,0.72,0,1) !important;
+    transform: translateY(100%) !important; /* hidden; JS overrides with inline */
+    transition: none !important;            /* JS manages transitions inline */
     box-shadow: 0 -4px 24px var(--shadow);
   }
-  /* Must match or beat #app.ready #detail specificity (2,1,0) */
-  #app #detail.mob-open,
-  #app.ready #detail.mob-open { transform: translateY(0) !important; }
 
   /* Map fills full screen since panels are out of flow */
   #map-wrap {
@@ -501,14 +497,65 @@ html, body {
   /* Chapter circles: bigger touch target */
   .ch-circle-outer { min-width: 56px !important; min-height: 56px !important; }
 
-  /* Detail drag handle */
-  #detail-handle {
-    width: 38px; height: 4px;
-    background: rgba(100,60,20,0.22);
-    border-radius: 2px;
-    margin: 10px auto 2px;
+  /* Unified drag zone — large touch target, blocks browser scroll takeover */
+  #sheet-drag-zone {
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
     flex-shrink: 0;
+    background: var(--parch2);
+    border-radius: 18px 18px 0 0;
+    border-bottom: 1px solid var(--border);
+    /* CRITICAL: prevents browser treating this touch as a scroll */
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
   }
+  /* Handle pill — visual only, sits inside the drag zone */
+  #detail-handle {
+    width: 40px; height: 5px;
+    background: rgba(100,60,20,0.25);
+    border-radius: 3px;
+    margin: 10px auto 6px;
+    flex-shrink: 0;
+    pointer-events: none; /* drag zone parent catches the touch */
+  }
+  #sheet-top {
+    display: flex !important;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px 10px;
+    pointer-events: none; /* drag zone parent catches the touch */
+  }
+  #sheet-chapter-label {
+    font-family: 'Cinzel', serif;
+    font-size: 9px; letter-spacing: 2px;
+    color: var(--gold); text-transform: uppercase;
+    flex: 1;
+  }
+  #sheet-dismiss-btn {
+    display: flex; align-items: center; gap: 5px;
+    background: none; border: 1px solid var(--border);
+    border-radius: 4px; padding: 5px 11px;
+    pointer-events: all; /* re-enable clicks on the button */
+    font-family: 'Cinzel', serif; font-size: 8px;
+    letter-spacing: 1.5px; color: var(--ink-mid);
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+    white-space: nowrap;
+  }
+  #sheet-dismiss-btn:active { background: var(--parch3); }
+
+  /* Map badge: top-centre on mobile, clear of hamburger */
+  #map-title-overlay {
+    bottom: auto !important;
+    top: 12px !important;
+    left: 0 !important;
+    right: 0 !important;
+    justify-content: center !important;
+  }
+  .map-badge { font-size: 7.5px; letter-spacing: 1.5px; padding: 5px 11px; }
 
   /* Landmark list: full height scroll */
   #lm-list { flex: 1; }
@@ -557,7 +604,13 @@ html, body {
 
   <!-- Right detail (fades in after begin · bottom sheet on mobile) -->
   <div id="detail">
-    <div id="detail-handle"></div>
+    <div id="sheet-drag-zone">
+      <div id="detail-handle"></div>
+      <div id="sheet-top" style="display:none">
+        <span id="sheet-chapter-label">Chapter</span>
+        <button id="sheet-dismiss-btn" onclick="backToOverview()">✕ Map View</button>
+      </div>
+    </div>
     <div id="detail-head">
       <div class="dh-trads" id="dh-trads"></div>
       <div id="detail-title"></div>

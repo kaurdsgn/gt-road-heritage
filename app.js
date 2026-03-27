@@ -12,7 +12,101 @@ const LLs = arr => arr.map(LL);
 window.addEventListener('DOMContentLoaded', () => {
   initMap();
   buildNav();
+  initBottomSheetDrag();
 });
+
+// ─── BOTTOM SHEET — snap points ───────────────────────────────────────────────
+// CSS uses `!important` so JS must use setProperty(...,'important') to win.
+// Read actual position via getComputedStyle + DOMMatrix (reliable on all browsers).
+
+const snapFull    = () => 0;
+const snapHalf    = () => Math.round(window.innerHeight * 0.29); // ~56 vh visible
+const snapDismiss = () => Math.round(window.innerHeight * 0.85); // off-screen
+
+const EASE = 'cubic-bezier(0.32,0.72,0,1)';
+
+let _sheetY = null; // tracks current translateY; null = dismissed (CSS controls)
+
+function sheetSetT(sheet, y) {
+  _sheetY = y;
+  sheet.style.setProperty('transform',  `translateY(${y}px)`, 'important');
+}
+function sheetSetAnim(sheet, ms = 380) {
+  sheet.style.setProperty('transition', `transform ${ms}ms ${EASE}`, 'important');
+}
+function sheetClearInline(sheet) {
+  _sheetY = null;
+  sheet.style.removeProperty('transform');
+  sheet.style.removeProperty('transition');
+}
+
+function sheetOpen() {
+  const sheet = document.getElementById('detail');
+  if (!sheet) return;
+  sheet.classList.add('mob-open');
+  // Instant-place at bottom edge, then animate to half-open
+  sheet.style.setProperty('transition', 'none', 'important');
+  sheetSetT(sheet, snapDismiss());
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    sheetSetAnim(sheet, 420);
+    sheetSetT(sheet, snapHalf());
+  }));
+}
+
+function sheetClose(cb) {
+  const sheet = document.getElementById('detail');
+  if (!sheet) return;
+  sheetSetAnim(sheet, 360);
+  sheetSetT(sheet, snapDismiss());
+  setTimeout(() => {
+    sheet.classList.remove('mob-open');
+    sheetClearInline(sheet);   // hand back control to CSS (hidden state)
+    if (cb) cb();
+  }, 380);
+}
+
+function initBottomSheetDrag() {
+  const sheet    = document.getElementById('detail');
+  const dragZone = document.getElementById('sheet-drag-zone');
+  if (!dragZone || !sheet) return;
+
+  let startY = 0, startTranslate = 0, dragging = false;
+
+  function onStart(e) {
+    startY         = e.touches[0].clientY;
+    startTranslate = _sheetY !== null ? _sheetY : snapHalf();
+    dragging       = true;
+    sheet.style.setProperty('transition', 'none', 'important');
+  }
+
+  function onMove(e) {
+    if (!dragging) return;
+    e.preventDefault(); // stop browser scroll hijack
+    const dy   = e.touches[0].clientY - startY;
+    const newY = Math.max(snapFull(), Math.min(snapDismiss(), startTranslate + dy));
+    sheetSetT(sheet, newY);
+  }
+
+  function onEnd(e) {
+    if (!dragging) return;
+    dragging     = false;
+    const finalY = _sheetY !== null ? _sheetY : snapHalf();
+    const dMax   = snapDismiss();
+
+    if (finalY > dMax * 0.65) {
+      sheetClose(() => backToOverview());           // dismiss
+    } else if (finalY < dMax * 0.20) {
+      sheetSetAnim(sheet); sheetSetT(sheet, snapFull());   // fully open
+    } else {
+      sheetSetAnim(sheet); sheetSetT(sheet, snapHalf());   // half-open
+    }
+  }
+
+  // Single target — the whole drag zone (large, unambiguous touch area)
+  dragZone.addEventListener('touchstart', onStart, { passive: true });
+  dragZone.addEventListener('touchmove',  onMove,  { passive: false }); // false → can preventDefault
+  dragZone.addEventListener('touchend',   onEnd);
+}
 
 // ─── MOBILE NAV TOGGLE ────────────────────────────────────────────────────────
 function toggleMobNav() {
@@ -293,9 +387,13 @@ function select(i) {
   showDetailPanel(ch);
   buildLandmarkCards(ch);
 
-  // Mobile: slide up bottom sheet, close nav drawer if open
+  // Mobile: slide up bottom sheet, label dismiss bar, close nav if open
   if (window.innerWidth <= 768) {
-    document.getElementById('detail').classList.add('mob-open');
+    const sheetTop   = document.getElementById('sheet-top');
+    const sheetLabel = document.getElementById('sheet-chapter-label');
+    if (sheetTop)   sheetTop.style.display = 'flex';
+    if (sheetLabel) sheetLabel.textContent = ch.title.split('—')[0].trim();
+    sheetOpen();
     const nav = document.getElementById('nav');
     if (nav.classList.contains('mob-open')) toggleMobNav();
     setTimeout(() => map && map.resize(), 50);
@@ -326,10 +424,14 @@ function backToOverview() {
   map.flyTo({ center: [76.2, 30.3], zoom: 7.2, pitch: 52, bearing: -10, duration: 1400 });
   showOverviewPanel();
 
-  // Mobile: hide bottom sheet
+  // Mobile: animate sheet down + hide dismiss bar
   if (window.innerWidth <= 768) {
-    document.getElementById('detail').classList.remove('mob-open');
-    setTimeout(() => map && map.resize(), 50);
+    const sheetTop = document.getElementById('sheet-top');
+    if (sheetTop) sheetTop.style.display = 'none';
+    const sheet = document.getElementById('detail');
+    if (sheet && sheet.classList.contains('mob-open')) {
+      sheetClose(() => map && map.resize());
+    }
   }
 }
 
