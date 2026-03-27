@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gt-road-heritage",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "4321", "--directory", "/Users/preeti/Documents/vibe coding/gt-road-heritage"],
+      "port": 4321
+    }
+  ]
+}

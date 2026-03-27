@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>The Grand Trunk Road — Punjab's Heritage Journey</title>
+
+<!-- MapLibre GL (replaces Leaflet — supports 3D pitch) -->
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet"/>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Inter:wght@300;400;500&family=Cinzel:wght@400;600&display=swap');
+
+:root {
+  --ink:       #2a1a0e;
+  --ink-mid:   #6b4226;
+  --ink-muted: #a07858;
+  --parchment: #fdf6e8;
+  --parch2:    #f5ead2;
+  --parch3:    #ede0c4;
+  --border:    rgba(100,60,20,0.16);
+  --gold:      #c17f3c;
+  --gold-light:#e8a84c;
+  --shadow:    rgba(60,30,5,0.14);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%; width: 100%;
+  overflow: hidden;
+  font-family: 'Inter', sans-serif;
+  color: var(--ink);
+  background: #e8d8b0;
+}
+
+/* ══════════════════════════════════════════════
+   APP SHELL — always full screen from the start
+══════════════════════════════════════════════ */
+#app {
+  display: flex;
+  position: fixed; inset: 0;
+  height: 100vh; width: 100vw;
+}
+
+/* Nav + detail panels start hidden, reveal after begin */
+#nav, #detail {
+  opacity: 0; pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity 0.9s ease, transform 0.9s ease;
+}
+#app.ready #nav, #app.ready #detail {
+  opacity: 1; pointer-events: all; transform: none;
+}
+
+/* ─── MAP (always rendered) ─── */
+#map-wrap { flex: 1; position: relative; min-width: 0; }
+#map      { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ─── LEFT NAV ─── */
+#nav {
+  width: 240px; flex-shrink: 0;
+  background: rgba(253,246,232,0.96);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+  z-index: 10; box-shadow: 2px 0 14px var(--shadow);
+}
+.nav-top {
+  padding: 16px 14px 12px;
+  border-bottom: 1px solid var(--border); flex-shrink: 0;
+  background: var(--parch2);
+}
+.nav-top h3 {
+  font-family: 'Cinzel', serif; font-size: 9px;
+  letter-spacing: 3px; text-transform: uppercase; color: var(--gold);
+}
+.nav-top p { font-size: 10px; color: var(--ink-muted); margin-top: 3px; }
+
+#chap-list { flex: 1; overflow-y: auto; }
+#chap-list::-webkit-scrollbar { width: 3px; }
+#chap-list::-webkit-scrollbar-thumb { background: rgba(160,120,70,0.3); }
+
+.ci {
+  padding: 11px 14px; cursor: pointer;
+  border-bottom: 1px solid rgba(160,120,70,0.1);
+  transition: background 0.15s; position: relative;
+}
+.ci:hover  { background: rgba(193,127,60,0.07); }
+.ci.active { background: rgba(193,127,60,0.12); }
+.ci.active::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0;
+  width: 3px; background: var(--gold);
+}
+.ci-km   { font-size: 9px; letter-spacing: 2px; color: var(--gold); margin-bottom: 3px; }
+.ci-name { font-family: 'Cormorant Garamond', serif; font-size: 14px; color: var(--ink); line-height: 1.3; }
+.ci-sub  { font-size: 9px; color: var(--ink-muted); margin-top: 2px; }
+.detour-tag {
+  display: inline-block; font-size: 8px; letter-spacing: 1px;
+  padding: 1px 5px; border-radius: 2px; margin-top: 3px;
+  background: rgba(91,33,182,0.08); color: #5b21b6;
+  border: 1px solid rgba(91,33,182,0.25);
+}
+.ci-dots { display: flex; gap: 3px; margin-top: 5px; }
+.ci-dot  { width: 5px; height: 5px; border-radius: 50%; }
+
+/* ─── RIGHT DETAIL PANEL ─── */
+#detail {
+  width: 360px; flex-shrink: 0;
+  background: rgba(253,246,232,0.96);
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+  z-index: 10; box-shadow: -2px 0 14px var(--shadow);
+}
+#detail-head {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--parch2); flex-shrink: 0; display: none;
+}
+.dh-trads { display: flex; gap: 7px; margin-bottom: 10px; flex-wrap: wrap; }
+.dh-trad {
+  font-size: 9px; letter-spacing: 1px; padding: 3px 9px;
+  border-radius: 12px; border: 1px solid currentColor;
+  font-family: 'Cinzel', serif;
+}
+#detail-title { font-family: 'Cinzel', serif; font-size: 16px; color: var(--ink); line-height: 1.35; margin-bottom: 5px; }
+#detail-sub   { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 13px; color: var(--ink-mid); line-height: 1.5; margin-bottom: 6px; }
+#detail-tag   { font-size: 9px; color: var(--gold); letter-spacing: 2px; text-transform: uppercase; }
+
+/* Overview pane */
+#overview-panel {
+  padding: 20px; flex: 1; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.ov-heading { font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: 2px; color: var(--gold); text-transform: uppercase; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.ov-desc    { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 14px; color: var(--ink-mid); line-height: 1.75; }
+.ov-legend  { display: flex; flex-direction: column; gap: 8px; }
+.ov-leg-item{ display: flex; align-items: flex-start; gap: 10px; }
+.ov-leg-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 3px; }
+.ov-leg-text{ font-size: 11px; color: var(--ink-mid); line-height: 1.4; }
+.ov-leg-label { font-weight: 500; color: var(--ink); }
+.ov-hint { font-size: 10px; color: var(--ink-muted); text-align: center; padding: 12px; background: var(--parch2); border: 1px dashed var(--border); border-radius: 4px; font-family: 'Cormorant Garamond', serif; font-style: italic; }
+
+/* Landmark list */
+#lm-list { flex: 1; overflow-y: auto; padding: 10px; display: none; }
+#lm-list::-webkit-scrollbar { width: 3px; }
+#lm-list::-webkit-scrollbar-thumb { background: rgba(160,120,70,0.3); }
+
+.lm-card {
+  padding: 12px; margin-bottom: 7px;
+  border: 1px solid var(--border); border-radius: 4px;
+  cursor: pointer; transition: all 0.2s; position: relative;
+  overflow: hidden; background: rgba(255,255,255,0.45);
+}
+.lm-card:hover { background: rgba(255,255,255,0.75); border-color: var(--gold); }
+.lm-card.open  { border-color: var(--gold); background: rgba(255,255,255,0.75); }
+.lm-card::before { content: ''; position: absolute; left:0; top:0; bottom:0; width:3px; }
+.lm-card.hindu::before    { background: #c45c0a; }
+.lm-card.buddhist::before { background: #5b21b6; }
+.lm-card.muslim::before   { background: #065f46; }
+.lm-card.sikh::before     { background: #b44a0a; }
+
+.lm-row  { display: flex; align-items: flex-start; gap: 9px; }
+.lm-ico  { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+.lm-info { flex: 1; }
+.lm-name { font-family: 'Cormorant Garamond', serif; font-size: 14px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+.lm-era  { font-size: 9px; letter-spacing: 1px; margin-top: 2px; }
+.lm-chev { flex-shrink: 0; font-size: 9px; color: var(--ink-muted); margin-top: 3px; transition: transform 0.2s; }
+.lm-card.open .lm-chev { transform: rotate(180deg); }
+
+.lm-body { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.lm-card.open .lm-body { display: block; }
+.lm-story  { font-family: 'Cormorant Garamond', serif; font-size: 14px; line-height: 1.8; color: var(--ink-mid); margin-bottom: 8px; }
+.lm-detail { font-size: 11px; color: var(--ink-muted); line-height: 1.7; padding: 9px 10px; background: var(--parch2); border-left: 3px solid var(--border); margin-bottom: 10px; }
+.lm-influence { display: flex; flex-direction: column; gap: 7px; }
+.lm-inf-block { padding: 8px 10px; border-radius: 3px; font-size: 10.5px; line-height: 1.65; color: var(--ink-mid); }
+.lm-inf-block.tangible    { background: rgba(196,92,10,0.06); border: 1px solid rgba(196,92,10,0.18); }
+.lm-inf-block.intangible  { background: rgba(91,33,182,0.05); border: 1px solid rgba(91,33,182,0.15); }
+.inf-label    { display: flex; align-items: center; gap: 5px; font-family: 'Cinzel', serif; font-size: 8px; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 4px; }
+.inf-label.tg { color: #c45c0a; }
+.inf-label.it { color: #5b21b6; }
+
+/* Nav buttons */
+.nav-btns {
+  display: flex; gap: 6px; padding: 10px 14px;
+  border-top: 1px solid var(--border); flex-shrink: 0;
+  background: var(--parch2);
+}
+.nav-btn {
+  flex: 1; padding: 7px; text-align: center;
+  border: 1px solid var(--border); cursor: pointer; font-size: 10px;
+  color: var(--ink-mid); transition: all 0.2s; letter-spacing: 1px;
+  background: transparent; font-family: 'Cinzel', serif; border-radius: 2px;
+}
+.nav-btn:hover { border-color: var(--gold); color: var(--gold); background: rgba(193,127,60,0.05); }
+
+#km-bar { padding: 8px 14px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 10px; color: var(--ink-muted); flex-shrink: 0; background: var(--parch2); }
+#km-val { color: var(--gold); }
+
+/* Back button */
+#back-overview {
+  display: none; margin: 10px 14px 0; padding: 7px 10px;
+  font-family: 'Cinzel', serif; font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+  background: transparent; border: 1px solid var(--border);
+  color: var(--ink-mid); cursor: pointer; transition: all 0.2s; border-radius: 2px; text-align: center;
+}
+#back-overview:hover { border-color: var(--gold); color: var(--gold); }
+
+/* Map overlays */
+#map-title-overlay {
+  position: absolute; bottom: 28px; left: 0; right: 0;
+  z-index: 20; pointer-events: none; display: flex; justify-content: center;
+}
+.map-badge {
+  background: rgba(253,246,232,0.88); border: 1px solid var(--border);
+  padding: 7px 18px; border-radius: 20px; font-family: 'Cinzel', serif;
+  font-size: 9px; letter-spacing: 3px; text-transform: uppercase;
+  color: var(--gold); backdrop-filter: blur(4px); box-shadow: 0 2px 10px var(--shadow);
+}
+#kbd-hint {
+  position: absolute; bottom: 28px; right: 10px; z-index: 20; pointer-events: none;
+  font-size: 9px; letter-spacing: 1px; color: var(--ink-muted); padding: 6px 12px;
+  background: rgba(253,246,232,0.82); border-radius: 3px; border: 1px solid var(--border);
+}
+
+/* Hover preview card */
+#ch-preview {
+  position: absolute; z-index: 800; display: none; pointer-events: none;
+  max-width: 230px; min-width: 190px;
+}
+.prev-inner {
+  background: rgba(253,246,232,0.97); border: 1px solid var(--border);
+  border-radius: 6px; padding: 13px 15px; box-shadow: 0 5px 22px var(--shadow);
+}
+.prev-num   { font-family: 'Cinzel', serif; font-size: 8px; letter-spacing: 2px; color: var(--gold); margin-bottom: 4px; }
+.prev-title { font-family: 'Cormorant Garamond', serif; font-size: 15px; font-weight: 600; line-height: 1.3; margin-bottom: 3px; }
+.prev-sub   { font-size: 10px; color: var(--ink-muted); line-height: 1.5; margin-bottom: 7px; }
+.prev-story { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 12px; color: var(--ink-mid); line-height: 1.6; margin-bottom: 8px; }
+.prev-trads { display: flex; gap: 5px; flex-wrap: wrap; }
+.prev-trad  { font-size: 9px; padding: 2px 7px; border-radius: 10px; border: 1px solid currentColor; letter-spacing: 0.5px; }
+
+/* ─── CUSTOM MARKERS ─── */
+.mk-outer {
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 2px solid;
+  box-shadow: 0 2px 8px var(--shadow), 0 0 0 2px rgba(255,255,255,0.7);
+  transition: transform 0.2s; cursor: pointer; background: #fff;
+}
+.mk-outer:hover { transform: scale(1.3); }
+.mk-inner { border-radius: 50%; }
+
+.ch-circle-outer {
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  box-shadow: 0 3px 14px var(--shadow), 0 0 0 3px rgba(255,255,255,0.75);
+  transition: transform 0.25s, box-shadow 0.25s;
+  cursor: pointer; background: var(--parchment); border: 2.5px solid;
+}
+.ch-circle-outer:hover { transform: scale(1.18); box-shadow: 0 6px 22px rgba(60,30,5,0.24), 0 0 0 4px #fff; }
+.ch-circle-outer.active { transform: scale(1.22); box-shadow: 0 8px 28px rgba(60,30,5,0.28), 0 0 0 5px #fff; }
+.ch-circle-inner { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.ch-num   { font-family: 'Cinzel', serif; font-size: 13px; font-weight: 600; line-height: 1; }
+.ch-abbr  { font-size: 7px; letter-spacing: 0.5px; font-family: 'Inter', sans-serif; color: var(--ink-mid); line-height: 1; margin-top: 2px; text-align: center; max-width: 50px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ch-trad-dots { display: flex; gap: 2px; margin-top: 3px; justify-content: center; }
+.ch-td { width: 4px; height: 4px; border-radius: 50%; }
+
+@keyframes pring { 0%{transform:scale(1);opacity:0.5} 100%{transform:scale(2.3);opacity:0} }
+
+/* ─── MapLibre control overrides ─── */
+.maplibregl-ctrl-group {
+  background: rgba(253,246,232,0.95) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 2px 8px var(--shadow) !important;
+}
+.maplibregl-ctrl-group button { background-color: transparent !important; color: var(--ink) !important; }
+.maplibregl-ctrl-group button:hover { background-color: rgba(193,127,60,0.1) !important; }
+.maplibregl-ctrl-attrib { background: rgba(253,246,232,0.85) !important; color: var(--ink-muted) !important; font-size: 9px !important; }
+.maplibregl-ctrl-attrib a { color: var(--gold) !important; }
+
+/* MapLibre popup */
+.maplibregl-popup-content {
+  background: rgba(253,246,232,0.98) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 4px !important; padding: 0 !important;
+  box-shadow: 0 4px 24px var(--shadow) !important;
+  color: var(--ink) !important;
+}
+.maplibregl-popup-tip { border-top-color: rgba(253,246,232,0.98) !important; }
+.maplibregl-popup-close-button { color: var(--ink-mid) !important; font-size: 18px !important; right: 8px !important; top: 4px !important; background: none !important; }
+.popup-inner { padding: 14px 18px; min-width: 190px; max-width: 250px; }
+.popup-trad  { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.75; margin-bottom: 6px; }
+.popup-name  { font-family: 'Cormorant Garamond', serif; font-size: 16px; font-weight: 600; line-height: 1.3; margin-bottom: 4px; }
+.popup-era   { font-size: 10px; letter-spacing: 1px; margin-bottom: 10px; }
+.popup-snippet { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 13px; color: var(--ink-mid); line-height: 1.6; margin-bottom: 10px; }
+.popup-btn {
+  display: block; width: 100%; padding: 7px; background: var(--ink); border: none;
+  color: var(--parchment); font-family: 'Cinzel', serif; font-size: 9px;
+  letter-spacing: 2px; text-transform: uppercase; cursor: pointer;
+  transition: background 0.2s; text-align: center; border-radius: 2px;
+}
+.popup-btn:hover { background: var(--gold); color: var(--ink); }
+
+/* Amritsar walled city label */
+.amr-city-label {
+  background: rgba(253,246,232,0.92); border: 1px solid rgba(193,127,60,0.4);
+  padding: 4px 10px; border-radius: 2px;
+  font-family: 'Cinzel', serif; font-size: 9px;
+  letter-spacing: 2px; color: var(--gold); white-space: nowrap;
+  box-shadow: 0 2px 8px var(--shadow); pointer-events: none;
+}
+
+/* ══════════════════════════════════════════════
+   INTRO — translucent glass over the map
+══════════════════════════════════════════════ */
+#intro {
+  position: fixed; inset: 0; z-index: 500;
+  background: rgba(248, 238, 210, 0.60);
+  backdrop-filter: blur(2px) saturate(1.1);
+  -webkit-backdrop-filter: blur(2px) saturate(1.1);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  overflow: hidden;
+  transition: opacity 1.4s ease;
+}
+#intro.out { opacity: 0; pointer-events: none; }
+
+/* Watercolor wash blobs (lighter so map shows through) */
+.wc-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.wc-blob { position: absolute; border-radius: 60% 40% 70% 30% / 50% 65% 35% 70%; filter: blur(60px); mix-blend-mode: multiply; }
+.wc-saffron { background: #f59e0b; opacity: 0.14; width: 55%; height: 60%; top: -5%; left: -8%; }
+.wc-purple  { background: #8b5cf6; opacity: 0.09; width: 45%; height: 50%; top: 5%; right: -5%; border-radius: 40% 60% 35% 65% / 60% 40% 70% 30%; }
+.wc-teal    { background: #059669; opacity: 0.08; width: 40%; height: 45%; bottom: 0; left: 10%; border-radius: 50% 50% 40% 60% / 40% 60% 50% 50%; }
+.wc-rust    { background: #ef4444; opacity: 0.06; width: 35%; height: 40%; bottom: 5%; right: 8%; border-radius: 65% 35% 55% 45% / 45% 55% 45% 55%; }
+
+/* Punjab skyline silhouettes */
+.skyline { position: absolute; bottom: 0; left: 0; right: 0; height: 130px; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+
+/* Content card */
+.intro-content {
+  position: relative; z-index: 2;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  padding: 24px 32px 160px; max-width: 860px;
+  background: rgba(255,250,235,0.30);
+  border-radius: 16px;
+  border: 1px solid rgba(200,160,80,0.22);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 8px 40px rgba(60,30,5,0.10);
+}
+
+.intro-eyebrow {
+  font-family: 'Inter', sans-serif; font-size: 10px;
+  letter-spacing: 5px; text-transform: uppercase;
+  color: var(--gold); margin-bottom: 18px;
+  display: flex; align-items: center; gap: 14px;
+}
+.intro-eyebrow::before, .intro-eyebrow::after {
+  content: ''; width: 40px; height: 1px; background: var(--gold); opacity: 0.6;
+}
+.intro-title {
+  font-family: 'Cinzel', serif; font-size: clamp(26px, 4.2vw, 54px);
+  font-weight: 400; line-height: 1.2; color: var(--ink); margin-bottom: 10px;
+}
+.intro-title span { color: var(--gold); }
+.intro-subtitle {
+  font-family: 'Cormorant Garamond', serif; font-style: italic;
+  font-size: clamp(14px, 1.7vw, 20px); color: var(--ink-mid);
+  line-height: 1.75; max-width: 560px; margin-bottom: 26px;
+}
+
+/* Tradition pills */
+.trad-pills { display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap; justify-content: center; }
+.tpill { display: flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 20px; font-size: 10px; letter-spacing: 1px; font-family: 'Cinzel', serif; border: 1px solid currentColor; background: rgba(255,255,255,0.45); }
+.tpill.h { color: #c45c0a; } .tpill.b { color: #5b21b6; }
+.tpill.m { color: #065f46; } .tpill.s { color: #b44a0a; }
+
+/* Journey overview */
+.journey-overview { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; width: 100%; max-width: 720px; margin-bottom: 28px; }
+.jo-card { background: rgba(255,255,255,0.48); border: 1px solid rgba(160,100,40,0.18); border-radius: 6px; padding: 12px 14px; text-align: left; backdrop-filter: blur(3px); }
+.jo-route { font-family: 'Cinzel', serif; font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); margin-bottom: 5px; }
+.jo-title { font-family: 'Cormorant Garamond', serif; font-size: 14px; font-weight: 600; color: var(--ink); line-height: 1.3; margin-bottom: 5px; }
+.jo-desc  { font-size: 10px; color: var(--ink-muted); line-height: 1.6; }
+.jo-dots  { display: flex; gap: 4px; margin-top: 7px; }
+.jo-dot   { width: 6px; height: 6px; border-radius: 50%; }
+
+/* CTA */
+.begin-btn {
+  padding: 14px 52px; font-family: 'Cinzel', serif; font-size: 13px;
+  letter-spacing: 4px; text-transform: uppercase;
+  background: var(--ink); color: var(--parchment);
+  border: none; cursor: pointer; transition: all 0.3s;
+  position: relative; overflow: hidden; border-radius: 2px;
+  box-shadow: 0 4px 20px rgba(42,26,14,0.25);
+}
+.begin-btn::before {
+  content: ''; position: absolute; inset: 0;
+  background: var(--gold); transform: scaleX(0);
+  transform-origin: left; transition: transform 0.35s; z-index: 0;
+}
+.begin-btn:hover { color: var(--ink); }
+.begin-btn:hover::before { transform: scaleX(1); }
+.begin-btn span { position: relative; z-index: 1; }
+
+::-webkit-scrollbar { width: 3px; }
+::-webkit-scrollbar-thumb { background: rgba(160,120,70,0.3); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ APP (map renders immediately) ═══════════════ -->
+<div id="app">
+
+  <!-- Left nav (fades in after begin) -->
+  <div id="nav">
+    <div class="nav-top">
+      <h3>Chapters</h3>
+      <p>Delhi → Wagah · 560 km</p>
+    </div>
+    <div id="chap-list"></div>
+  </div>
+
+  <!-- Map (always visible) -->
+  <div id="map-wrap">
+    <div id="map"></div>
+    <div id="ch-preview"><div class="prev-inner" id="prev-inner"></div></div>
+    <div id="map-title-overlay"><div class="map-badge">Grand Trunk Road — Punjab Heritage Journey</div></div>
+    <div id="kbd-hint">← → Arrow keys · Esc Overview</div>
+  </div>
+
+  <!-- Right detail (fades in after begin) -->
+  <div id="detail">
+    <div id="detail-head">
+      <div class="dh-trads" id="dh-trads"></div>
+      <div id="detail-title"></div>
+      <div id="detail-sub"></div>
+      <div id="detail-tag"></div>
+    </div>
+    <button id="back-overview" onclick="backToOverview()">← All Chapters</button>
+    <div id="overview-panel">
+      <div class="ov-heading">Explore Punjab's Story</div>
+      <div class="ov-desc">Four faiths, one road, 2,500 years. Hover a circle to preview the chapter. Click to open its full story and landmarks.</div>
+      <div class="ov-legend">
+        <div class="ov-leg-item"><div class="ov-leg-dot" style="background:#c45c0a"></div><div class="ov-leg-text"><span class="ov-leg-label">Hindu Heritage</span> — Vedic sacred landscapes, Mahabharata sites</div></div>
+        <div class="ov-leg-item"><div class="ov-leg-dot" style="background:#5b21b6"></div><div class="ov-leg-text"><span class="ov-leg-label">Buddhist Routes</span> — Ashokan missions, Kushan monasteries</div></div>
+        <div class="ov-leg-item"><div class="ov-leg-dot" style="background:#065f46"></div><div class="ov-leg-text"><span class="ov-leg-label">Islamic Legacy</span> — Mughal courts, Sufi dargahs</div></div>
+        <div class="ov-leg-item"><div class="ov-leg-dot" style="background:#b44a0a"></div><div class="ov-leg-text"><span class="ov-leg-label">Sikh Sovereignty</span> — Guru sites, Khalsa, partition</div></div>
+      </div>
+      <div class="ov-hint">Drag the map to tilt · Scroll to zoom<br>Click any circle to open its chapter</div>
+    </div>
+    <div id="lm-list"></div>
+    <div class="nav-btns" id="nav-btns" style="display:none">
+      <div class="nav-btn" onclick="go(-1)">← Previous</div>
+      <div class="nav-btn" onclick="go(1)">Next →</div>
+    </div>
+    <div id="km-bar" style="display:none">
+      <span>GT Road Journey</span><span id="km-val"></span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ INTRO (translucent — map shows through) ═══════════════ -->
+<div id="intro">
+  <div class="wc-bg">
+    <div class="wc-blob wc-saffron"></div>
+    <div class="wc-blob wc-purple"></div>
+    <div class="wc-blob wc-teal"></div>
+    <div class="wc-blob wc-rust"></div>
+  </div>
+
+  <!-- Punjab skyline -->
+  <div class="skyline">
+    <svg width="1400" height="130" viewBox="0 0 1400 130" fill="none" xmlns="http://www.w3.org/2000/svg" style="opacity:0.18">
+      <g fill="#b44a0a">
+        <rect x="90" y="100" width="120" height="10"/><rect x="110" y="70" width="80" height="30"/>
+        <path d="M130 70 Q150 35 170 70Z"/>
+        <rect x="95" y="78" width="18" height="22"/><rect x="187" y="78" width="18" height="22"/>
+        <ellipse cx="104" cy="78" rx="9" ry="6"/><ellipse cx="196" cy="78" rx="9" ry="6"/>
+      </g>
+      <g fill="#065f46">
+        <rect x="300" y="95" width="130" height="10"/><rect x="330" y="65" width="70" height="30"/>
+        <path d="M340 65 Q365 38 390 65Z"/>
+        <rect x="305" y="60" width="15" height="38"/><rect x="410" y="60" width="15" height="38"/>
+        <ellipse cx="312" cy="60" rx="8" ry="10"/><ellipse cx="417" cy="60" rx="8" ry="10"/>
+      </g>
+      <g fill="#c45c0a">
+        <rect x="520" y="95" width="80" height="10"/><rect x="540" y="80" width="40" height="15"/>
+        <path d="M530 80 L560 20 L590 80Z"/>
+        <rect x="535" y="75" width="50" height="5"/><rect x="542" y="65" width="36" height="5"/>
+      </g>
+      <g fill="#5b21b6">
+        <rect x="680" y="95" width="100" height="10"/><rect x="695" y="82" width="70" height="14"/>
+        <path d="M695 82 Q730 42 765 82Z"/>
+        <rect x="725" y="42" width="10" height="38"/><rect x="720" y="40" width="20" height="5"/>
+        <rect x="722" y="35" width="16" height="5"/><rect x="725" y="30" width="10" height="6"/>
+      </g>
+      <g fill="#8B4513">
+        <rect x="860" y="95" width="130" height="10"/>
+        <rect x="860" y="60" width="40" height="40"/><rect x="950" y="60" width="40" height="40"/>
+        <path d="M860 60 L880 45 L900 60Z"/><path d="M930 60 L950 45 L970 60Z"/>
+      </g>
+      <g fill="#a07858">
+        <rect x="1090" y="90" width="130" height="15"/><rect x="1100" y="60" width="110" height="35"/>
+        <rect x="1115" y="48" width="18" height="15"/><rect x="1150" y="45" width="22" height="18"/>
+        <rect x="1182" y="48" width="18" height="15"/>
+      </g>
+      <rect x="0" y="105" width="1400" height="25" fill="#c8a878" opacity="0.5"/>
+    </svg>
+  </div>
+
+  <div class="intro-content">
+    <div class="intro-eyebrow">The Grand Trunk Road &nbsp;·&nbsp; Delhi to Wagah &nbsp;·&nbsp; 560 km</div>
+    <h1 class="intro-title">Punjab's Story<br>Across <span>Time &amp; Faiths</span></h1>
+    <p class="intro-subtitle">
+      2,500 years of Hindu, Buddhist, Islamic &amp; Sikh heritage, stitched together by one ancient road.<br>
+      Move landmark to landmark. Uncover a living culture.
+    </p>
+    <div class="trad-pills">
+      <div class="tpill h">🛕 Hindu Heritage</div>
+      <div class="tpill b">☸️ Buddhist Routes</div>
+      <div class="tpill m">🕌 Islamic Legacy</div>
+      <div class="tpill s">⚜️ Sikh Sovereignty</div>
+    </div>
+    <div class="journey-overview">
+      <div class="jo-card">
+        <div class="jo-route">Main Route · 560 km</div>
+        <div class="jo-title">Delhi → Wagah</div>
+        <div class="jo-desc">Follow the GT Road through Panipat's battlefields, Kurukshetra's sacred plains, and into the immortal city of Amritsar.</div>
+        <div class="jo-dots">
+          <div class="jo-dot" style="background:#c45c0a"></div>
+          <div class="jo-dot" style="background:#065f46"></div>
+          <div class="jo-dot" style="background:#b44a0a"></div>
+        </div>
+      </div>
+      <div class="jo-card">
+        <div class="jo-route">Sikh Detours · Off-Road</div>
+        <div class="jo-title">Anandpur &amp; Sultanpur</div>
+        <div class="jo-desc">Where the Khalsa was born and where Guru Nanak's spiritual awakening founded an entirely new faith tradition.</div>
+        <div class="jo-dots">
+          <div class="jo-dot" style="background:#b44a0a"></div>
+          <div class="jo-dot" style="background:#065f46"></div>
+        </div>
+      </div>
+      <div class="jo-card">
+        <div class="jo-route">Buddhist Branch · 250 BCE</div>
+        <div class="jo-title">Sanghol &amp; Taxila Road</div>
+        <div class="jo-desc">Punjab's forgotten Buddhist millennium — Ashoka's missionaries and the world's first university at Taxila.</div>
+        <div class="jo-dots">
+          <div class="jo-dot" style="background:#5b21b6"></div>
+          <div class="jo-dot" style="background:#c45c0a"></div>
+        </div>
+      </div>
+    </div>
+    <button class="begin-btn" onclick="begin()"><span>Begin the Journey →</span></button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
