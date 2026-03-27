@@ -456,11 +456,15 @@ html, body {
     z-index: 200;
     opacity: 1 !important;
     pointer-events: all !important;
+    /* Keep off-screen until mob-open is added */
     transform: translateY(100%) !important;
-    transition: transform 0.4s cubic-bezier(0.32,0.72,0,1) !important;
+    /* Only animate the slide, not the initial reveal */
+    transition: transform 0.42s cubic-bezier(0.32,0.72,0,1) !important;
     box-shadow: 0 -4px 24px var(--shadow);
   }
-  #detail.mob-open { transform: translateY(0) !important; }
+  /* Must match or beat #app.ready #detail specificity (2,1,0) */
+  #app #detail.mob-open,
+  #app.ready #detail.mob-open { transform: translateY(0) !important; }
 
   /* Map fills full screen since panels are out of flow */
   #map-wrap {
