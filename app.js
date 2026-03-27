@@ -14,6 +14,15 @@ window.addEventListener('DOMContentLoaded', () => {
   buildNav();
 });
 
+// ─── MOBILE NAV TOGGLE ────────────────────────────────────────────────────────
+function toggleMobNav() {
+  const nav     = document.getElementById('nav');
+  const overlay = document.getElementById('nav-overlay');
+  const isOpen  = nav.classList.contains('mob-open');
+  nav.classList.toggle('mob-open', !isOpen);
+  overlay.classList.toggle('on', !isOpen);
+}
+
 // ─── BEGIN — fades intro, reveals panels ──────────────────────────────────────
 function begin() {
   const intro = document.getElementById('intro');
@@ -21,6 +30,8 @@ function begin() {
   setTimeout(() => {
     intro.style.display = 'none';
     document.getElementById('app').classList.add('ready');
+    // Ensure MapLibre re-measures the container after layout change
+    setTimeout(() => map && map.resize(), 80);
   }, 1400);
 }
 
@@ -154,6 +165,8 @@ function drawChapterCircles() {
     el.addEventListener('mouseenter', () => showPreview(ch, i));
     el.addEventListener('mouseleave', hidePreview);
     el.addEventListener('click', () => select(i));
+    // Touch: skip preview, go straight to chapter
+    el.addEventListener('touchend', (e) => { e.preventDefault(); hidePreview(); select(i); });
 
     const ref = new maplibregl.Marker({ element: el, anchor: 'center' })
       .setLngLat(LL(ch.latlng))
@@ -279,6 +292,14 @@ function select(i) {
   // Detail panel
   showDetailPanel(ch);
   buildLandmarkCards(ch);
+
+  // Mobile: slide up bottom sheet, close nav drawer if open
+  if (window.innerWidth <= 768) {
+    document.getElementById('detail').classList.add('mob-open');
+    const nav = document.getElementById('nav');
+    if (nav.classList.contains('mob-open')) toggleMobNav();
+    setTimeout(() => map && map.resize(), 50);
+  }
 }
 
 function selectAndOpen(i, lmId) {
@@ -304,6 +325,12 @@ function backToOverview() {
   document.querySelectorAll('.ci').forEach(e => e.classList.remove('active'));
   map.flyTo({ center: [76.2, 30.3], zoom: 7.2, pitch: 52, bearing: -10, duration: 1400 });
   showOverviewPanel();
+
+  // Mobile: hide bottom sheet
+  if (window.innerWidth <= 768) {
+    document.getElementById('detail').classList.remove('mob-open');
+    setTimeout(() => map && map.resize(), 50);
+  }
 }
 
 // ─── PANEL HELPERS ────────────────────────────────────────────────────────────

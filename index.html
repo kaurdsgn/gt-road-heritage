@@ -401,6 +401,128 @@ html, body {
 
 ::-webkit-scrollbar { width: 3px; }
 ::-webkit-scrollbar-thumb { background: rgba(160,120,70,0.3); }
+
+/* ═══════════════════════════════════════════
+   MOBILE HAMBURGER BUTTON (hidden on desktop)
+═══════════════════════════════════════════ */
+#mob-menu-btn {
+  display: none;
+  position: fixed; top: 12px; left: 12px; z-index: 600;
+  width: 42px; height: 42px;
+  background: rgba(253,246,232,0.96);
+  border: 1px solid var(--border); border-radius: 8px;
+  align-items: center; justify-content: center;
+  font-size: 18px; cursor: pointer;
+  box-shadow: 0 2px 10px var(--shadow);
+  -webkit-tap-highlight-color: transparent;
+}
+#nav-overlay {
+  display: none; position: fixed; inset: 0; z-index: 290;
+  background: rgba(42,26,14,0.32); backdrop-filter: blur(1px);
+}
+#nav-overlay.on { display: block; }
+
+/* ═══════════════════════════════════════════
+   RESPONSIVE — MOBILE (≤ 768 px)
+═══════════════════════════════════════════ */
+@media (max-width: 768px) {
+
+  /* Nav → slide-in drawer (out of flex flow) */
+  #nav,
+  #app.ready #nav {
+    position: fixed !important;
+    top: 0; left: -270px; bottom: 0;
+    width: 270px; height: 100dvh;
+    z-index: 300;
+    opacity: 1 !important;
+    pointer-events: all !important;
+    transform: none !important;
+    transition: left 0.32s cubic-bezier(0.4,0,0.2,1) !important;
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+    box-shadow: 4px 0 20px var(--shadow);
+  }
+  #nav.mob-open { left: 0 !important; }
+
+  /* Detail → bottom sheet (out of flex flow) */
+  #detail,
+  #app.ready #detail {
+    position: fixed !important;
+    bottom: 0; left: 0; right: 0;
+    width: 100% !important; height: 56vh;
+    border-left: none !important;
+    border-top: 1px solid var(--border);
+    border-radius: 18px 18px 0 0;
+    z-index: 200;
+    opacity: 1 !important;
+    pointer-events: all !important;
+    transform: translateY(100%) !important;
+    transition: transform 0.4s cubic-bezier(0.32,0.72,0,1) !important;
+    box-shadow: 0 -4px 24px var(--shadow);
+  }
+  #detail.mob-open { transform: translateY(0) !important; }
+
+  /* Map fills full screen since panels are out of flow */
+  #map-wrap {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+  }
+
+  /* Show hamburger */
+  #mob-menu-btn { display: flex !important; }
+
+  /* Hide keyboard hint */
+  #kbd-hint { display: none !important; }
+
+  /* Intro — single column journey cards, smaller padding */
+  .journey-overview {
+    grid-template-columns: 1fr !important;
+    max-height: 36vh; overflow-y: auto; gap: 8px;
+  }
+  .intro-content { padding: 18px 16px 80px; }
+  .intro-title   { font-size: clamp(22px, 7vw, 36px) !important; }
+  .intro-subtitle { font-size: 14px !important; }
+  .trad-pills    { gap: 7px; }
+  .tpill         { font-size: 9px; padding: 3px 9px; }
+
+  /* Skyline shorter on small screens */
+  .skyline { height: 80px; }
+  .skyline svg { height: 80px; }
+
+  /* Map badge */
+  .map-badge { font-size: 7.5px; letter-spacing: 1.5px; padding: 5px 11px; }
+
+  /* Chapter circles: bigger touch target */
+  .ch-circle-outer { min-width: 56px !important; min-height: 56px !important; }
+
+  /* Detail drag handle */
+  #detail-handle {
+    width: 38px; height: 4px;
+    background: rgba(100,60,20,0.22);
+    border-radius: 2px;
+    margin: 10px auto 2px;
+    flex-shrink: 0;
+  }
+
+  /* Landmark list: full height scroll */
+  #lm-list { flex: 1; }
+
+  /* Nav/km bar smaller */
+  .nav-btns { padding: 8px 10px; }
+  #km-bar   { padding: 6px 12px; font-size: 9px; }
+
+  /* Overview panel legible on small screen */
+  .ov-desc { font-size: 13px; }
+  .ov-hint { font-size: 9px; }
+}
+
+@media (max-width: 480px) {
+  #detail,
+  #app.ready #detail { height: 62vh; }
+  .journey-overview { max-height: 28vh; }
+}
 </style>
 </head>
 <body>
@@ -417,6 +539,10 @@ html, body {
     <div id="chap-list"></div>
   </div>
 
+  <!-- Mobile hamburger (always visible, only shown on mobile via CSS) -->
+  <button id="mob-menu-btn" onclick="toggleMobNav()" aria-label="Open chapters">☰</button>
+  <div id="nav-overlay" onclick="toggleMobNav()"></div>
+
   <!-- Map (always visible) -->
   <div id="map-wrap">
     <div id="map"></div>
@@ -425,8 +551,9 @@ html, body {
     <div id="kbd-hint">← → Arrow keys · Esc Overview</div>
   </div>
 
-  <!-- Right detail (fades in after begin) -->
+  <!-- Right detail (fades in after begin · bottom sheet on mobile) -->
   <div id="detail">
+    <div id="detail-handle"></div>
     <div id="detail-head">
       <div class="dh-trads" id="dh-trads"></div>
       <div id="detail-title"></div>
